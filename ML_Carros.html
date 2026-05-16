@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoVision AI | Análise Automotiva Inteligente</title>
+    <meta name="description" content="Classificação automática de veículos utilizando Inteligência Artificial de última geração.">
+    
+    <!-- Open Graph -->
+    <meta property="og:title" content="AutoVision AI - Análise Automotiva">
+    <meta property="og:description" content="Envie imagens de veículos e obtenha classificação instantânea.">
+    <meta property="og:type" content="website">
+
+    <!-- Styles & Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- TensorFlow & Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #3b82f6; /* Azul Elétrico */
+            --accent: #f97316;  /* Laranja Automotivo */
+            --bg-dark: #020617;
+            --card-dark: #0f172a;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .hero-gradient {
+            background: radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.15) 0%, rgba(2, 6, 23, 0) 50%);
+        }
+
+        .gradient-border {
+            position: relative;
+            border-radius: 1rem;
+            background: linear-gradient(var(--card-dark), var(--card-dark)) padding-box,
+                        linear-gradient(to right, var(--primary), var(--accent)) border-box;
+            border: 2px solid transparent;
+        }
+
+        @keyframes pulse-slow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(0.98); }
+        }
+
+        .analyzing-pulse {
+            animation: pulse-slow 2s infinite ease-in-out;
+        }
+
+        .loader {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .history-card:hover .delete-btn {
+            opacity: 1;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+        .fullscreen-preview {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: zoom-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen selection:bg-blue-500/30">
+
+    <header class="fixed top-0 w-full z-50 glass border-b border-white/5">
+        <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <i data-lucide="car" class="text-white"></i>
+                </div>
+                <span class="text-xl font-extrabold tracking-tighter uppercase">Auto<span class="text-blue-500">Vision</span></span>
+            </div>
+            <nav class="hidden md:flex gap-8 text-sm font-medium text-slate-400">
+                <a href="#analyzer" class="hover:text-blue-500 transition-colors">Analisador</a>
+                <a href="#history-section" class="hover:text-blue-500 transition-colors">Histórico</a>
+                <a href="#" class="hover:text-blue-500 transition-colors">Tecnologia</a>
+            </nav>
+            <button onclick="scrollToSection('analyzer')" class="bg-white/5 hover:bg-white/10 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all border border-white/10">
+                Começar agora
+            </button>
+        </div>
+    </header>
+
+    <main class="pt-32 pb-20 relative overflow-hidden">
+        <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[600px] hero-gradient pointer-events-none"></div>
+
+        <section class="max-w-7xl mx-auto px-6 text-center relative z-10">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-bold uppercase tracking-widest mb-6">
+                <span class="relative flex h-2 w-2">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                </span>
+                Powered by Google Gemini & TM
+            </div>
+            <h1 class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-[1.1]">
+                Análise Inteligente de <br>
+                <span class="bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-cyan-300">Veículos com IA</span>
+            </h1>
+            <p class="text-slate-400 text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed">
+                Envie imagens automotivas e obtenha classificação instantânea utilizando redes neurais convolucionais treinadas para máxima precisão.
+            </p>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+                <button onclick="scrollToSection('analyzer')" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-2xl font-bold transition-all flex items-center justify-center gap-3 shadow-xl shadow-blue-600/20">
+                    <i data-lucide="scan-search" class="w-5 h-5"></i>
+                    Analisar Imagem
+                </button>
+                <button class="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-white px-8 py-4 rounded-2xl font-bold transition-all">
+                    Ver Documentação
+                </button>
+            </div>
+        </section>
+
+        <section id="analyzer" class="max-w-5xl mx-auto px-6 mt-32">
+            <div class="gradient-border p-1">
+                <div class="bg-slate-900 rounded-[0.85rem] overflow-hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-white/5">
+                        
+                        <!-- Upload Area -->
+                        <div class="p-8">
+                            <div class="flex items-center justify-between mb-6">
+                                <h3 class="text-lg font-bold flex items-center gap-2">
+                                    <i data-lucide="image-plus" class="text-blue-500"></i>
+                                    Entrada de Dados
+                                </h3>
+                                <div class="flex gap-2">
+                                    <button onclick="toggleInput('upload')" id="btn-upload" class="p-2 rounded-lg bg-blue-600 text-white transition-all">
+                                        <i data-lucide="upload" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="toggleInput('camera')" id="btn-camera" class="p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-all">
+                                        <i data-lucide="camera" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="drop-zone" class="relative border-2 border-dashed border-slate-700 rounded-2xl p-10 transition-all hover:border-blue-500/50 group cursor-pointer overflow-hidden min-h-[350px] flex flex-col items-center justify-center">
+                                <input type="file" id="file-input" class="hidden" accept="image/*">
+                                
+                                <!-- Placeholder -->
+                                <div id="upload-placeholder" class="text-center">
+                                    <div class="w-16 h-16 bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
+                                        <i data-lucide="upload-cloud" class="text-slate-500 group-hover:text-blue-400"></i>
+                                    </div>
+                                    <p class="text-slate-300 font-semibold mb-1">Arraste e solte ou clique</p>
+                                    <p class="text-slate-500 text-sm">JPG, PNG ou WEBP até 10MB</p>
+                                </div>
+
+                                <!-- Camera View -->
+                                <div id="camera-container" class="hidden absolute inset-0 bg-black">
+                                    <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
+                                    <button onclick="capturePhoto()" class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white text-black p-4 rounded-full shadow-2xl hover:scale-110 transition-transform">
+                                        <i data-lucide="camera" class="w-6 h-6"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Image Preview -->
+                                <img id="preview-img" src="" alt="Preview" class="hidden absolute inset-0 w-full h-full object-contain p-4 bg-slate-900">
+                                
+                                <!-- Loader Overlay -->
+                                <div id="processing-overlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-20">
+                                    <div class="loader mb-4"></div>
+                                    <p class="text-blue-400 font-bold tracking-widest uppercase text-xs">Processando Redes Neurais...</p>
+                                </div>
+                            </div>
+
+                            <div class="mt-6 flex gap-3">
+                                <button onclick="resetAnalysis()" class="flex-1 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold transition-all">
+                                    Nova Análise
+                                </button>
+                                <button onclick="openFullscreen()" id="btn-fullscreen" class="hidden px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold transition-all">
+                                    <i data-lucide="maximize" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="p-8 bg-slate-900/50">
+                            <h3 class="text-lg font-bold flex items-center gap-2 mb-6">
+                                <i data-lucide="bar-chart-3" class="text-accent"></i>
+                                Resultado da Classificação
+                            </h3>
+
+                            <div id="results-empty" class="h-[350px] flex flex-col items-center justify-center text-center opacity-50">
+                                <i data-lucide="cpu" class="w-12 h-12 mb-4 text-slate-600"></i>
+                                <p class="text-slate-500">Aguardando entrada de dados para iniciar processamento.</p>
+                            </div>
+
+                            <div id="results-content" class="hidden space-y-6">
+                                <div class="bg-slate-800/50 rounded-2xl p-6 border border-white/5">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Veredito Principal</span>
+                                        <span id="confidence-badge" class="px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter"></span>
+                                    </div>
+                                    <div class="flex items-end gap-2">
+                                        <h2 id="main-prediction" class="text-3xl font-black text-white capitalize tracking-tight">--</h2>
+                                        <span id="main-probability" class="text-blue-400 font-bold mb-1">0%</span>
+                                    </div>
+                                </div>
+
+                                <div id="probability-list" class="space-y-4">
+                                    <!-- Bars will be injected here -->
+                                </div>
+
+                                <div class="pt-4 border-t border-white/5">
+                                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                                        <i data-lucide="info" class="w-4 h-4"></i>
+                                        O processamento é realizado localmente no seu hardware via WebGL.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="history-section" class="max-w-5xl mx-auto px-6 mt-32">
+            <div class="flex items-center justify-between mb-10">
+                <div>
+                    <h2 class="text-3xl font-bold mb-2">Histórico Local</h2>
+                    <p class="text-slate-500">Últimas 10 análises salvas no seu navegador.</p>
+                </div>
+                <button onclick="clearHistory()" class="text-sm text-red-400 hover:text-red-300 transition-colors flex items-center gap-1">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i> Limpar tudo
+                </button>
+            </div>
+            
+            <div id="history-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <!-- History items injected here -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Fullscreen Overlay -->
+    <div id="fullscreen-overlay" class="fullscreen-preview" onclick="this.style.display='none'">
+        <img src="" id="fullscreen-img" class="max-w-[90%] max-h-[90%] object-contain rounded-lg shadow-2xl">
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-8 right-8 z-[60] glass px-6 py-4 rounded-2xl shadow-2xl translate-y-20 opacity-0 transition-all duration-300 flex items-center gap-3">
+        <div id="toast-icon" class="w-8 h-8 rounded-full flex items-center justify-center"></div>
+        <div>
+            <p id="toast-title" class="text-sm font-bold text-white"></p>
+            <p id="toast-msg" class="text-xs text-slate-400"></p>
+        </div>
+    </div>
+
+    <footer class="mt-40 py-10 border-t border-white/5 bg-slate-950">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-slate-800 rounded-lg flex items-center justify-center">
+                    <i data-lucide="shield-check" class="text-blue-500 w-4 h-4"></i>
+                </div>
+                <span class="text-sm font-bold opacity-80 uppercase tracking-widest">AutoVision v1.0.4</span>
+            </div>
+            <div class="text-slate-500 text-xs">
+                © 2024 - Desenvolvido com TensorFlow.js e Tailwind CSS.
+            </div>
+            <div class="flex gap-6">
+                <a href="#" class="text-slate-500 hover:text-white transition-colors"><i data-lucide="github" class="w-5 h-5"></i></a>
+                <a href="#" class="text-slate-500 hover:text-white transition-colors"><i data-lucide="twitter" class="w-5 h-5"></i></a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // URLs do Modelo
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/BOpxQl4FS/";
+        
+        let model, webcam, labelContainer, maxPredictions;
+        let isModelLoaded = false;
+        let activeInput = 'upload'; // 'upload' or 'camera'
+
+        async function init() {
+            lucide.createIcons();
+            loadHistory();
+
+            try {
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+
+                showToast("Carregando IA", "Iniciando motores neurais...", "blue");
+                
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                isModelLoaded = true;
+                
+                showToast("Sistema Pronto", "A inteligência artificial foi carregada.", "green");
+            } catch (e) {
+                console.error(e);
+                showToast("Erro Crítico", "Não foi possível carregar o modelo.", "red");
+            }
+        }
+
+        function toggleInput(mode) {
+            activeInput = mode;
+            const uploadBtn = document.getElementById('btn-upload');
+            const cameraBtn = document.getElementById('btn-camera');
+            const cameraCont = document.getElementById('camera-container');
+            const placeholder = document.getElementById('upload-placeholder');
+            const preview = document.getElementById('preview-img');
+
+            if (mode === 'camera') {
+                uploadBtn.className = "p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-all";
+                cameraBtn.className = "p-2 rounded-lg bg-blue-600 text-white transition-all";
+                cameraCont.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                preview.classList.add('hidden');
+                setupWebcam();
+            } else {
+                cameraBtn.className = "p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-all";
+                uploadBtn.className = "p-2 rounded-lg bg-blue-600 text-white transition-all";
+                cameraCont.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                stopWebcam();
+            }
+        }
+
+        async function setupWebcam() {
+            const flip = true;
+            webcam = new tmImage.Webcam(400, 400, flip);
+            await webcam.setup();
+            await webcam.play();
+            document.getElementById('webcam').srcObject = webcam.canvas.captureStream();
+        }
+
+        function stopWebcam() {
+            if (webcam) {
+                webcam.stop();
+                webcam = null;
+            }
+        }
+
+        async function capturePhoto() {
+            const canvas = document.createElement('canvas');
+            canvas.width = webcam.canvas.width;
+            canvas.height = webcam.canvas.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(webcam.canvas, 0, 0);
+            
+            const dataUrl = canvas.toDataURL('image/jpeg');
+            processImage(dataUrl);
+            toggleInput('upload');
+        }
+
+        // Drag and Drop
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+
+        dropZone.onclick = () => { if(activeInput === 'upload') fileInput.click(); };
+        
+        fileInput.onchange = (e) => {
+            const file = e.target.files[0];
+            if (file) readFile(file);
+        };
+
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('border-blue-500'); };
+        dropZone.ondragleave = () => { dropZone.classList.remove('border-blue-500'); };
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-blue-500');
+            const file = e.dataTransfer.files[0];
+            if (file) readFile(file);
+        };
+
+        function readFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => processImage(e.target.result);
+            reader.readAsDataURL(file);
+        }
+
+        async function processImage(dataUrl) {
+            if (!isModelLoaded) return showToast("Aguarde", "O modelo ainda está carregando...", "blue");
+
+            const preview = document.getElementById('preview-img');
+            const placeholder = document.getElementById('upload-placeholder');
+            const overlay = document.getElementById('processing-overlay');
+            const fsBtn = document.getElementById('btn-fullscreen');
+
+            preview.src = dataUrl;
+            preview.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+            overlay.classList.remove('hidden');
+            fsBtn.classList.remove('hidden');
+
+            // Delay artificial para efeito visual premium
+            await new Promise(r => setTimeout(r, 800));
+
+            const prediction = await model.predict(preview);
+            displayResults(prediction);
+            saveToHistory(dataUrl, prediction);
+            
+            overlay.classList.add('hidden');
+        }
+
+        function displayResults(prediction) {
+            const empty = document.getElementById('results-empty');
+            const content = document.getElementById('results-content');
+            const list = document.getElementById('probability-list');
+            const mainLabel = document.getElementById('main-prediction');
+            const mainProb = document.getElementById('main-probability');
+            const badge = document.getElementById('confidence-badge');
+
+            empty.classList.add('hidden');
+            content.classList.remove('hidden');
+            list.innerHTML = '';
+
+            // Encontrar melhor previsão
+            const sorted = [...prediction].sort((a, b) => b.probability - a.probability);
+            const top = sorted[0];
+
+            mainLabel.innerText = top.className;
+            mainProb.innerText = (top.probability * 100).toFixed(0) + '%';
+
+            // Badge de Confiança
+            if (top.probability > 0.8) {
+                badge.innerText = "Alta Confiança";
+                badge.className = "px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter bg-green-500/20 text-green-400";
+            } else if (top.probability > 0.5) {
+                badge.innerText = "Média Confiança";
+                badge.className = "px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter bg-yellow-500/20 text-yellow-400";
+            } else {
+                badge.innerText = "Baixa Confiança";
+                badge.className = "px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter bg-red-500/20 text-red-400";
+            }
+
+            // Gerar barras
+            prediction.forEach(p => {
+                const percentage = (p.probability * 100).toFixed(0);
+                const barColor = p.className === top.className ? 'bg-blue-500' : 'bg-slate-700';
+                
+                const item = `
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                            <span>${p.className}</span>
+                            <span>${percentage}%</span>
+                        </div>
+                        <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full ${barColor} transition-all duration-1000 ease-out shadow-[0_0_10px_rgba(59,130,246,0.3)]" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+                list.innerHTML += item;
+            });
+        }
+
+        function saveToHistory(img, prediction) {
+            const top = [...prediction].sort((a, b) => b.probability - a.probability)[0];
+            const history = JSON.parse(localStorage.getItem('av_history') || '[]');
+            
+            const entry = {
+                id: Date.now(),
+                image: img,
+                label: top.className,
+                prob: (top.probability * 100).toFixed(0)
+            };
+
+            history.unshift(entry);
+            const limited = history.slice(0, 10);
+            localStorage.setItem('av_history', JSON.stringify(limited));
+            loadHistory();
+        }
+
+        function loadHistory() {
+            const grid = document.getElementById('history-grid');
+            const history = JSON.parse(localStorage.getItem('av_history') || '[]');
+            
+            if (history.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-10 text-center text-slate-600 text-sm italic">Nenhum registro recente encontrado.</div>`;
+                return;
+            }
+
+            grid.innerHTML = history.map(item => `
+                <div class="history-card relative group aspect-square rounded-xl overflow-hidden glass hover:border-blue-500/50 transition-all cursor-pointer">
+                    <img src="${item.image}" class="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity" onclick="processImage('${item.image}')">
+                    <div class="absolute bottom-0 inset-x-0 p-3 bg-gradient-to-t from-black to-transparent pointer-events-none">
+                        <p class="text-[10px] font-black uppercase text-blue-400 truncate">${item.label}</p>
+                        <p class="text-[8px] text-white/50">${item.prob}% Match</p>
+                    </div>
+                    <button onclick="deleteHistoryItem(${item.id})" class="delete-btn opacity-0 absolute top-2 right-2 w-6 h-6 bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white rounded flex items-center justify-center transition-all">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function deleteHistoryItem(id) {
+            let history = JSON.parse(localStorage.getItem('av_history') || '[]');
+            history = history.filter(item => item.id !== id);
+            localStorage.setItem('av_history', JSON.stringify(history));
+            loadHistory();
+            showToast("Removido", "Item excluído do histórico.", "slate");
+        }
+
+        function clearHistory() {
+            localStorage.removeItem('av_history');
+            loadHistory();
+            showToast("Limpeza", "Histórico local redefinido.", "red");
+        }
+
+        // Utilidades
+        function showToast(title, msg, color) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const tTitle = document.getElementById('toast-title');
+            const tMsg = document.getElementById('toast-msg');
+
+            const colors = {
+                blue: 'bg-blue-500 text-white',
+                green: 'bg-emerald-500 text-white',
+                red: 'bg-rose-500 text-white',
+                slate: 'bg-slate-700 text-white'
+            };
+
+            icon.className = `w-8 h-8 rounded-full flex items-center justify-center ${colors[color]}`;
+            icon.innerHTML = `<i data-lucide="${color === 'green' ? 'check' : color === 'red' ? 'alert-circle' : 'info'}" class="w-4 h-4"></i>`;
+            tTitle.innerText = title;
+            tMsg.innerText = msg;
+
+            lucide.createIcons();
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 4000);
+        }
+
+        function scrollToSection(id) {
+            document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function resetAnalysis() {
+            document.getElementById('preview-img').classList.add('hidden');
+            document.getElementById('upload-placeholder').classList.remove('hidden');
+            document.getElementById('results-empty').classList.remove('hidden');
+            document.getElementById('results-content').classList.add('hidden');
+            document.getElementById('btn-fullscreen').classList.add('hidden');
+            fileInput.value = "";
+        }
+
+        function openFullscreen() {
+            const preview = document.getElementById('preview-img');
+            const overlay = document.getElementById('fullscreen-overlay');
+            const fsImg = document.getElementById('fullscreen-img');
+            
+            if (preview.src) {
+                fsImg.src = preview.src;
+                overlay.style.display = 'flex';
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
